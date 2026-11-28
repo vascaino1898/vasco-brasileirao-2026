@@ -32,6 +32,7 @@ jobs:
         run: |
           node --check extras.js
           node --check sw.js
+          node --check live-worker.js
           python -m py_compile sync.py history.py
       - name: Consultar resultados
         env:
