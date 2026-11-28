@@ -2,6 +2,8 @@
 
 O painel usa GitHub Pages para os dados normais e um Cloudflare Worker gratuito para a atualização ao vivo a cada minuto.
 
+**Atenção:** as chaves cadastradas no fork `vascaino-arch/vasco-brasileirao-2026` não são compartilhadas com o repositório principal. Para a rotina normal de cinco minutos, cadastre também `API_FOOTBALL_KEY` e `FOOTBALL_DATA_TOKEN` em `https://github.com/vascaino1898/vasco-brasileirao-2026/settings/secrets/actions`. Gere um token novo do football-data.org, pois o anterior foi exposto em uma captura/mensagem.
+
 ## 1. Criar o Worker
 
 1. Entre em https://dash.cloudflare.com/ e crie uma conta gratuita, se ainda não tiver.
@@ -67,4 +69,4 @@ Salve o arquivo no branch `main`. O GitHub Pages publicará a configuração e o
 
 ## Limites do plano gratuito
 
-O Cloudflare Workers Free informa 100.000 requisições por dia e 10 ms de CPU por execução de Cron Trigger. O KV Free informa 100.000 leituras e 1.000 gravações por dia. O Worker grava um único registro e só o altera quando a base ou os dados do jogo mudam; em dias normais de partidas, isso evita uma gravação por minuto durante as 24 horas.
+O Cloudflare Workers Free informa 100.000 requisições por dia e 10 ms de CPU por execução de Cron Trigger. O KV Free informa 100.000 leituras e 1.000 gravações por dia. O Worker grava um único registro: fora da janela de partidas, só precisa gravar quando a base normal mudar; durante a janela ao vivo, pode gravar uma vez por minuto. Isso mantém o uso muito abaixo do limite diário em dias comuns de jogos.
