@@ -2,6 +2,15 @@ name: Publicar painel
 on:
   push:
     branches: [main]
+    paths:
+      - 'index.html'
+      - 'extras.js'
+      - 'sw.js'
+      - 'manifest.webmanifest'
+      - 'icon.svg'
+      - 'sao-januario-aerea.jpg'
+      - 'live-config.json'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 concurrency:
   group: vascaino1898-pages
@@ -25,7 +34,7 @@ jobs:
       - name: Preparar arquivos públicos
         run: |
           mkdir -p public
-          cp index.html data.json extras.js manifest.webmanifest icon.svg sw.js public/
+          cp index.html data.json extras.js manifest.webmanifest icon.svg sw.js live-config.json public/
           cp sao-januario-aerea.jpg public/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
