@@ -73,7 +73,7 @@ function hasMatchWindow(data, now) {
   for (const round of Object.values(data.rounds || {})) {
     for (const match of round.matches || []) {
       const kickoff = kickoffMillis(match.date);
-      if (kickoff && current >= kickoff - 90 * 60000 && current <= kickoff + 180 * 60000) return true;
+      if (kickoff && current >= kickoff - 30 * 60000 && current <= kickoff + 150 * 60000) return true;
       if (LIVE.has(match.status) && match.lastSeenAt) {
         const age = current - Date.parse(match.lastSeenAt);
         if (Number.isFinite(age) && age >= 0 && age < 6 * 60 * 60000) return true;
@@ -425,7 +425,6 @@ async function refresh(env) {
       espn: espnHealth,
       footballData: footballHealth
     };
-    changed = true;
   } else {
     for (const round of Object.values(data.rounds || {})) {
       for (const match of round.matches || []) {
