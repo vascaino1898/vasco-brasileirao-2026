@@ -358,6 +358,126 @@ for r in range(1,39):
     if data["rounds"].get(str(r),{}).get("status")!="complete":break
     last=r
 data["latestComplete"]=last
+
+# Revalidar a última rodada completa com as fontes independentes disponíveis.
+cross_report=None
+if last>0:
+    existing=data["rounds"].get(str(last),{})
+    if existing.get("status")=="complete" and len(existing.get("matches",[]))==10:
+        cross_table=existing.get("table",[])
+        archive_games={}
+        archive_url=existing.get("source") or base
+        try:
+            fresh_table,archive_games,_,archive_url=read_archive(last)
+            if len(fresh_table)==20:cross_table=fresh_table
+        except Exception as e:
+            errors.append(f"R{last}: arquivo indisponível na verificação cruzada ({str(e)[:80]})")
+        reconciled=[]
+        for old in existing.get("matches",[]):
+            key=(old.get("home"),old.get("away"))
+            if not all(key):continue
+            observations=[]
+            archive_observation=archive_games.get(key)
+            if archive_observation:
+                observations.append(("Rodada a Rodada",archive_observation))
+            else:
+                scheduled=(schedule.get(last,{}) or {}).get(key)
+                if scheduled and final(scheduled):observations.append(("Rodada a Rodada",scheduled))
+            for source,feed in (("API-Football",api_football),("ESPN",espn),("football-data.org",football_data)):
+                observation=feed.get(key)
+                if observation:observations.append((source,observation))
+            result_match=reconcile_match(old,observations)
+            result_match["home"],result_match["away"]=key
+            result_match["date"]=old.get("date") or result_match.get("date")
+            result_match["source"]=archive_url
+            reconciled.append(result_match)
+        if len(reconciled)==10:
+            dual=sum(1 for m in reconciled if final(m) and len(set(m.get("sources",[])))>=2 and not m.get("conflict"))
+            conflicts=sum(1 for m in reconciled if m.get("conflict"))
+            table_valid=False
+            try:
+                previous=data["rounds"].get(str(last-1),{}).get("table",[])
+                if len(cross_table)==20 and len(previous)==20 and fixtures_valid(reconciled) and all(final(m) and not m.get("conflict") for m in reconciled):
+                    validate_complete(last,cross_table,reconciled,previous)
+                    table_valid=True
+            except Exception as e:
+                errors.append(f"R{last}: classificação não validada na conferência cruzada ({str(e)[:90]})")
+            verified=dual==10 and conflicts==0 and table_valid
+            detail=f"R{last}: {dual}/10 placares confirmados por 2+ fontes; {conflicts} divergências; "+("classificação consistente." if table_valid else "classificação ainda não validada.")
+            report=dict(round=last,verifiedMatches=dual,totalMatches=10,conflicts=conflicts,tableValidated=table_valid,status="verified" if verified else "partial",detail=detail,checkedAt=now)
+            old_check=existing.get("crossCheck") or {}
+            if reconciled!=existing.get("matches",[]):
+                existing["matches"]=reconciled
+                changed=True
+            if existing.get("crossVerified")!=dual:
+                existing["crossVerified"]=dual
+                changed=True
+            fields=("round","verifiedMatches","totalMatches","conflicts","tableValidated","status","detail")
+            if any(old_check.get(k)!=report.get(k) for k in fields):
+                existing["crossCheck"]=report
+                existing["crossCheckDetail"]=detail
+                changed=True
+            else:
+                report["checkedAt"]=old_check.get("checkedAt",now)
+                existing["crossCheck"]=report
+            if verified:cross=max(cross,last)
+            old_global=data.get("crossValidation") or {}
+            if any(old_global.get(k)!=report.get(k) for k in fields):
+                data["crossValidation"]=report
+                changed=True
+            else:
+                report["checkedAt"]=old_global.get("checkedAt",report["checkedAt"])
+                data["crossValidation"]=report
+            cross_report=report
+        else:
+            errors.append(f"R{last}: não foi possível reconciliar os 10 jogos da rodada para validação cruzada")
+
+# Reconstruir gols pró, gols contra e saldo em cada fotografia da classificação.
+goal_totals={n:dict(j=0,w=0,d=0,l=0,points=0,gf=0,ga=0,gd=0) for n in teams}
+goal_stats_through=0
+for r in range(1,last+1):
+    round_data=data["rounds"].get(str(r),{})
+    ms=round_data.get("matches",[])
+    if not fixtures_valid(ms) or not all(final(m) and not m.get("conflict") for m in ms):break
+    appearances={}
+    for m in ms:
+        for name,gf,ga in ((m["home"],m["h"],m["a"]),(m["away"],m["a"],m["h"])):
+            appearances[name]=appearances.get(name,0)+1
+            t=goal_totals[name]
+            t["j"]+=1
+            t["gf"]+=gf
+            t["ga"]+=ga
+            t["gd"]+=gf-ga
+            t["w"]+=int(gf>ga)
+            t["d"]+=int(gf==ga)
+            t["l"]+=int(gf<ga)
+            t["points"]+=3 if gf>ga else 1 if gf==ga else 0
+    if set(appearances)!=teams or any(appearances.get(n)!=1 for n in teams):break
+    table=round_data.get("table",[])
+    if len(table)!=20:break
+    valid=True
+    for row in table:
+        t=goal_totals[row["team"]]
+        if any(t[k]!=row[k] for k in ("j","w","d","l","points")):
+            errors.append(f"R{r}: placares não conferem com pontos/V-E-D de {row['team']}")
+            valid=False
+            break
+        if row.get("gd") is not None and row["gd"]!=t["gd"]:
+            errors.append(f"R{r}: saldo publicado diverge dos placares de {row['team']}")
+            valid=False
+            break
+    if not valid:break
+    for row in table:
+        t=goal_totals[row["team"]]
+        for key in ("gf","ga","gd"):
+            if row.get(key)!=t[key]:
+                row[key]=t[key]
+                changed=True
+    goal_stats_through=r
+if goal_stats_through and data.get("goalStatsValidatedThrough")!=goal_stats_through:
+    data["goalStatsValidatedThrough"]=goal_stats_through
+    changed=True
+
 provider_status={
     "archive":archive_health,
     "espn":espn_health,
@@ -374,6 +494,8 @@ if changed:
     data["lastVerified"]=now
     data["checked"]=now
     data["updated"]=now
-if cross:data["crossVerifiedThrough"]=cross
+if data.get("crossVerifiedThrough")!=cross:
+    data["crossVerifiedThrough"]=cross
+    changed=True
 path.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")))
 print(data["sync"])
