@@ -1,4 +1,4 @@
-name: Publicar painel
+name: Publicar painel Vascaíno 1898
 on:
   push:
     branches: [main]
