@@ -24,7 +24,7 @@ def get(url, limit=8_000_000, headers=None):
         if len(body)>limit: raise ValueError("Resposta excede limite")
         return body
 def final(m):
-    return m.get("status") not in ("live","in","in_progress","paused","suspended","interrupted","conflict","stale") and isinstance(m.get("h"),int) and isinstance(m.get("a"),int)
+    return m.get("status") not in ("live","in","in_progress","paused","suspended","interrupted","conflict","stale","awaiting_confirmation") and isinstance(m.get("h"),int) and isinstance(m.get("a"),int)
 def live(m):
     return m.get("status") in ("live","in","in_progress","paused","suspended","interrupted")
 def same(a,b):
@@ -367,7 +367,7 @@ provider_status={
 }
 provider_status["activeCount"]=sum(1 for key in ("archive","espn","football_data","api_football") if provider_status[key].get("ok") is True)
 if provider_status!=data.get("providers"):data["providers"]=provider_status;changed=True
-sync_message="Fontes automáticas: ESPN + football-data.org + API-Football + agenda/arquivo Rodada a Rodada. Consulta agendada a cada 10 minutos. API-Football respeita a janela de partidas e o limite do plano gratuito. Divergências são sinalizadas; placares conflitantes não são tratados como confirmados. CBF: referência oficial para conferência."
+sync_message="Fontes automáticas: ESPN + football-data.org + API-Football + agenda/arquivo Rodada a Rodada. Consulta normal agendada a cada 5 minutos. API-Football respeita a janela de partidas e o limite do plano gratuito. Divergências são sinalizadas; placares conflitantes não são tratados como confirmados. CBF: referência oficial para conferência."
 sync_message+=" "+("; ".join(errors) if errors else "Sem falhas relevantes nesta consulta.")
 if data.get("sync")!=sync_message:data["sync"]=sync_message;changed=True
 if changed:
