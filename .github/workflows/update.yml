@@ -1,7 +1,7 @@
 name: Atualizar rodadas
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -62,7 +62,7 @@ jobs:
         if: steps.save.outputs.changed == 'true' || github.event_name != 'schedule'
         run: |
           mkdir -p public
-          cp index.html data.json extras.js manifest.webmanifest icon.svg sw.js public/
+          cp index.html data.json extras.js manifest.webmanifest icon.svg sw.js live-config.json public/
           cp sao-januario-aerea.jpg public/
       - uses: actions/configure-pages@v5
         if: steps.save.outputs.changed == 'true' || github.event_name != 'schedule'
