@@ -1,0 +1,12 @@
+name = "vascaino1898-live"
+main = "live-worker.js"
+compatibility_date = "2026-11-27"
+workers_dev = true
+
+# Crie um namespace KV no Cloudflare e substitua o ID abaixo.
+[[kv_namespaces]]
+binding = "LIVE_CACHE"
+id = "COLE_AQUI_O_ID_DO_NAMESPACE_KV"
+
+[triggers]
+crons = ["* * * * *"]
