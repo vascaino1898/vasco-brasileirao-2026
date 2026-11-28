@@ -113,7 +113,7 @@ const pos=(n,p)=>rnd(n)?.table.find(t=>t.position===p);
 const moving=(r,t)=>{const prev=rnd(r-1)?.table.find(x=>x.team===t.team);return prev?prev.position-t.position:null};
 const moveHTML=n=>n==null?'—':n===0?'• 0':'<span class="'+(n>0?'up':'down')+'">'+(n>0?'▲ '+n:'▼ '+Math.abs(n))+'</span>';
 const score=m=>m&&Number.isInteger(m.h)&&Number.isInteger(m.a)?m.h+' × '+m.a:'—';
-const matchBadge=m=>m?.status==='live'?'<small class="live-status"><span class="live-dot"></span>AO VIVO'+(m.conflict?' · PLACAR EM CONFERÊNCIA':'')+(m.minute?' · <span class="live-clock">⏱ '+esc(m.minute)+'</span>':'')+'</small>':m?.conflict?'<small class="conflict-status">DIVERGÊNCIA DE FONTES</small>':m?.status==='paused'?'<small class="paused-status">INTERVALO</small>':m?.status==='suspended'?'<small class="paused-status">SUSPENSO</small>':m?.status==='interrupted'?'<small class="paused-status">INTERROMPIDO</small>':m?.status==='stale'?'<small class="stale-status">SEM ATUALIZAÇÃO RECENTE</small>':m?.status==='complete'?'<small class="final-status">ENCERRADO'+(m.consensus?' · '+m.consensus+' FONTE(S)':'')+'</small>':'';
+const matchBadge=m=>m?.status==='live'?'<small class="live-status"><span class="live-dot"></span>AO VIVO'+(m.conflict?' · PLACAR EM CONFERÊNCIA':'')+(m.minute?' · <span class="live-clock">⏱ '+esc(m.minute)+'</span>':'')+'</small>':m?.conflict?'<small class="conflict-status">DIVERGÊNCIA DE FONTES</small>':m?.status==='paused'?'<small class="paused-status">INTERVALO</small>':m?.status==='suspended'?'<small class="paused-status">SUSPENSO</small>':m?.status==='interrupted'?'<small class="paused-status">INTERROMPIDO</small>':m?.status==='stale'?'<small class="stale-status">SEM ATUALIZAÇÃO RECENTE</small>':m?.status==='awaiting_confirmation'?'<small class="stale-status">AGUARDANDO CONFIRMAÇÃO</small>':m?.status==='complete'?'<small class="final-status">ENCERRADO'+(m.consensus?' · '+m.consensus+' FONTE(S)':'')+'</small>':'';
 
 function renderLiveBanner(){
  const el=$('liveBanner');if(!el)return;
@@ -124,7 +124,7 @@ function renderLiveBanner(){
   const label=m.status==='paused'?'INTERVALO':m.status==='suspended'?'SUSPENSO':m.status==='interrupted'?'INTERROMPIDO':'AO VIVO';
   const clock=m.status==='paused'?'INTERVALO':m.minute||'EM ANDAMENTO';
   const result=Number.isInteger(m.h)&&Number.isInteger(m.a)?m.h+' × '+m.a:'PLACAR EM CONFERÊNCIA';
-  return '<div class="live-banner__item"><div><div class="live-banner__teams">'+esc(m.home)+' <span class="sub">×</span> '+esc(m.away)+'</div><div class="live-banner__note">'+label+(m.conflict?' · divergência entre fontes':'')+'</div></div><div style="text-align:right"><div class="live-banner__score">'+result+'</div><div class="live-banner__clock live-clock">⏱ '+esc(clock)+'</div></div></div>';
+  return '<div class="live-banner__item"><div><div class="live-banner__teams">'+esc(m.home)+' <span class="sub">×</span> '+esc(m.away)+'</div><div class="live-banner__note">'+label+(m.conflict?' · divergência entre fontes':m.consensus===1?' · fonte única':'')+'</div></div><div style="text-align:right"><div class="live-banner__score">'+result+'</div><div class="live-banner__clock live-clock">⏱ '+esc(clock)+'</div></div></div>';
  }).join('');
 }
 
@@ -211,12 +211,33 @@ $('mode').onchange=()=>refresh(true);$('metric').onchange=()=>refresh(false);$('
 $('chart').onpointermove=e=>{if(!drawState)return;const rect=$('chart').getBoundingClientRect(),x=(e.clientX-rect.left)*drawState.W/rect.width;const r=Math.max(drawState.a,Math.min(drawState.b,Math.round(drawState.a+(x-drawState.left)/(drawState.right-drawState.left)*(drawState.b-drawState.a))));$('hover').textContent='R'+r+' · '+series.map(s=>s.name+': '+fmt(s.values.find(v=>v[0]===r)?.[1])).join(' | ')};
 $('chart').onpointerleave=()=>$('hover').textContent='Passe o mouse sobre uma rodada para ver os valores.';
 $('reload').onclick=()=>location.reload();
+let liveEndpoint='';
+async function loadInitialData(){
+ const response=await fetch('data.json?v='+Date.now(),{cache:'no-store'});
+ if(!response.ok)throw Error('HTTP '+response.status);
+ let loaded=await response.json();
+ try{
+  const configResponse=await fetch('live-config.json?v='+Date.now(),{cache:'no-store'});
+  if(configResponse.ok){
+   const config=await configResponse.json();
+   liveEndpoint=String(config.endpoint||'').trim().replace(/\\/+$/,'');
+   if(liveEndpoint){
+    const liveResponse=await fetch(liveEndpoint+'/data.json?v='+Date.now(),{cache:'no-store'});
+    if(liveResponse.ok){
+     const liveData=await liveResponse.json();
+     if(Date.parse(liveData.updated||'')>=Date.parse(loaded.updated||''))loaded=liveData;
+    }
+   }
+  }
+ }catch(e){console.warn('Modo ao vivo indisponível; usando base normal.',e);}
+ return loaded;
+}
 function startAutoRefresh(){
  let seen=data.updated||'';
- setInterval(async()=>{
+ async function check(url){
   if(document.hidden)return;
   try{
-   const r=await fetch('data.json',{cache:'no-store'});
+   const r=await fetch(url+(url.includes('?')?'&':'?')+'v='+Date.now(),{cache:'no-store'});
    if(!r.ok)return;
    const fresh=await r.json();
    if(fresh.updated&&fresh.updated!==seen){
@@ -224,7 +245,13 @@ function startAutoRefresh(){
     location.reload();
    }
   }catch(e){}
- },600000);
+ }
+ if(liveEndpoint){
+  setInterval(()=>check(liveEndpoint+'/data.json'),60000);
+  setInterval(()=>check('data.json'),300000);
+ }else{
+  setInterval(()=>check('data.json'),300000);
+ }
 }
-fetch('data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(d=>{data=d;init();initExtras();startAutoRefresh();const saved=sessionStorage.getItem('vasco1898Scroll');if(saved!==null){sessionStorage.removeItem('vasco1898Scroll');window.scrollTo(0,Number(saved)||0);}}).catch(e=>{$('error').hidden=false;$('error').textContent='Não foi possível carregar os dados: '+e.message+'. Tente novamente ou consulte o repositório.'});
+loadInitialData().then(d=>{data=d;init();initExtras();startAutoRefresh();const saved=sessionStorage.getItem('vasco1898Scroll');if(saved!==null){sessionStorage.removeItem('vasco1898Scroll');window.scrollTo(0,Number(saved)||0);}}).catch(e=>{$('error').hidden=false;$('error').textContent='Não foi possível carregar os dados: '+e.message+'. Tente novamente ou consulte o repositório.'});
 </script></body></html>
