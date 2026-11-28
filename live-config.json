@@ -1,0 +1,5 @@
+{
+  "endpoint": "",
+  "refreshSeconds": 60,
+  "description": "Preencher com a URL base do Cloudflare Worker após a publicação."
+}
