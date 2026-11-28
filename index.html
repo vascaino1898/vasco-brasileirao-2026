@@ -220,7 +220,7 @@ async function loadInitialData(){
   const configResponse=await fetch('live-config.json?v='+Date.now(),{cache:'no-store'});
   if(configResponse.ok){
    const config=await configResponse.json();
-   liveEndpoint=String(config.endpoint||'').trim().replace(/\\/+$/,'');
+   liveEndpoint=String(config.endpoint||'').trim().replace(/\/+$/,'');
    if(liveEndpoint){
     const liveResponse=await fetch(liveEndpoint+'/data.json?v='+Date.now(),{cache:'no-store'});
     if(liveResponse.ok){
